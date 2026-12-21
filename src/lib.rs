@@ -4,9 +4,11 @@
 use openidea_plugin::views::{Body, View, ViewEvent, Viewport, Views};
 use openidea_plugin::{Error, Event, Invocation, Plugin, host, register_plugin};
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 const VIEW: &str = "projects";
 const NEW_WINDOW_KEY: &str = "open-in-new-window";
+const REMOVED_KEY: &str = "removed";
 // The plugin API has no call for recent projects, so this reads the IDE's own
 // file. Its format is undocumented and may change between releases. The path
 // must stay in step with the fs.read grant in plugin.toml.
@@ -47,6 +49,8 @@ body { display: flex; flex-direction: column; font-family: var(--openidea-font-u
 .menu div[data-op]:hover { background: var(--openidea-bg-selected); color: var(--openidea-fg-strong); }
 .menu .heading { padding: 4px 10px 2px; color: var(--openidea-fg-muted); font-size: 0.9em; white-space: nowrap; }
 .menu div[data-op].on::before { content: "\2713"; position: absolute; left: 9px; }
+.menu .ico { position: absolute; left: 7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; }
+.menu div[data-op].danger, .menu div[data-op].danger:hover { color: var(--openidea-danger); }
 .menu .sep { height: 1px; margin: 4px 6px; background: var(--openidea-border); }
 "#;
 
@@ -116,6 +120,10 @@ search.addEventListener('input', () => {
 "#;
 
 const BRANCH_ICON: &str = r#"<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="5.5" r="1.75"/><path d="M4.5 5.25v5.5M11.5 7.25c0 2.5-7 1.5-7 3.5"/></svg>"#;
+
+const FOLDER_ICON: &str = r#"<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3l1.75 2H13A1.5 1.5 0 0 1 14.5 6v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12z"/></svg>"#;
+const COPY_ICON: &str = r#"<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2.5" y="4.5" width="8" height="9" rx="1.5"/><path d="M5 7.5h3M5 10h3M5.5 2.5h6A1.5 1.5 0 0 1 13 4v7"/></svg>"#;
+const CLOSE_ICON: &str = r#"<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>"#;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -205,31 +213,37 @@ fn parse_recent(json: &str) -> Result<Vec<Recent>, Error> {
     Ok(projects)
 }
 
-fn page(projects: &[Recent], new_window: bool) -> String {
+fn page(projects: &[Recent], new_window: bool, removed: usize) -> String {
     let rows: String = projects.iter().map(Recent::row).collect();
-    let body = if projects.is_empty() {
-        r#"<div class="empty">No recent projects yet.</div>"#.to_owned()
-    } else {
-        rows
+    let body = match (projects.is_empty(), removed) {
+        (false, _) => rows,
+        (true, 0) => r#"<div class="empty">No recent projects yet.</div>"#.to_owned(),
+        (true, _) => r#"<div class="empty">Every recent project is removed from this list.</div>"#.to_owned(),
     };
     let on = |active: bool| if active { " on" } else { "" };
+    let restore = if removed > 0 { r#"<div data-op="restore">Show Removed Projects</div>"# } else { "" };
     format!(
         concat!(
             r#"<style>{style}</style><div id="top"><input id="search" type="search" placeholder="Search projects">"#,
             r#"<button id="options-button" class="more" title="Options">&#8942;</button></div>"#,
             r#"<div id="list" tabindex="0">{body}</div>"#,
-            r#"<div id="menu" class="menu" hidden><div data-op="open-here">Open</div>"#,
-            r#"<div data-op="open-new">Open in New Window</div><div class="sep"></div>"#,
-            r#"<div data-op="copy">Copy Path</div></div>"#,
+            r#"<div id="menu" class="menu" hidden><div data-op="open-here">{folder}Open</div>"#,
+            r#"<div data-op="open-new">{folder}Open in New Window</div>"#,
+            r#"<div data-op="copy">{copy}Copy Path</div><div class="sep"></div>"#,
+            r#"<div class="danger" data-op="remove">{close}Remove from List</div></div>"#,
             r#"<div id="options" class="menu" hidden><div class="heading">Double-click opens in</div>"#,
             r#"<div class="{new}" data-op="set-window" data-arg="new">New Window</div>"#,
             r#"<div class="{this}" data-op="set-window" data-arg="this">This Window</div>"#,
-            r#"<div class="sep"></div><div data-op="refresh">Refresh</div></div><script>{script}</script>"#
+            r#"<div class="sep"></div>{restore}<div data-op="refresh">Refresh</div></div><script>{script}</script>"#
         ),
         style = STYLE,
         body = body,
         new = on(new_window).trim_start(),
         this = on(!new_window).trim_start(),
+        restore = restore,
+        folder = FOLDER_ICON,
+        copy = COPY_ICON,
+        close = CLOSE_ICON,
         script = SCRIPT,
     )
 }
@@ -249,6 +263,37 @@ impl Main {
         // New window by default: opening in the current window replaces the
         // project that is open there.
         !matches!(host::storage::get(NEW_WINDOW_KEY), Ok(Some(v)) if v == "false")
+    }
+
+    fn projects(&self) -> Result<Vec<Recent>, Error> {
+        match host::fs::read_file(&self.recent_file) {
+            Ok(json) => parse_recent(&json),
+            Err(Error::NotFound(_)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Removed projects, each with the time it had last been opened when it
+    /// was removed. The IDE keeps its list in memory and rewrites the file
+    /// from it, so an entry deleted from the file would come back; removal is
+    /// remembered here instead, and opening the project again shows it again.
+    fn removed() -> Result<BTreeMap<String, f64>, Error> {
+        match host::storage::get(REMOVED_KEY)? {
+            Some(json) => serde_json::from_str(&json)
+                .map_err(|e| Error::Failed(format!("the stored list of removed projects is unreadable: {e}"))),
+            None => Ok(BTreeMap::new()),
+        }
+    }
+
+    fn remove(&self, path: &str) -> Result<(), Error> {
+        let projects = self.projects()?;
+        let mut removed = Self::removed()?;
+        removed.retain(|kept, _| projects.iter().any(|p| p.path == *kept));
+        if let Some(project) = projects.iter().find(|p| p.path == path) {
+            removed.insert(project.path.clone(), project.opened_at_ms);
+        }
+        let json = serde_json::to_string(&removed).map_err(|e| Error::Failed(e.to_string()))?;
+        host::storage::set(REMOVED_KEY, &json)
     }
 }
 
@@ -275,15 +320,17 @@ impl Views for Main {
         // A watch belongs to the window it was asked from and ends with it, so
         // each window's view asks again when it renders.
         let watch = host::watch_paths(&[&self.recent_file]);
-        let projects = match host::fs::read_file(&self.recent_file) {
-            Ok(json) => parse_recent(&json)?,
-            Err(Error::NotFound(_)) => Vec::new(),
-            Err(e) => return Err(e),
-        };
-        let view = View::new(Body::Html(page(&projects, Self::new_window())));
-        Ok(match watch {
-            Ok(()) => view,
-            Err(e) => view.status(&format!("Auto-refresh off: {e}")),
+        let mut projects = self.projects()?;
+        let removed = Self::removed();
+        let listed = projects.len();
+        if let Ok(removed) = &removed {
+            projects.retain(|p| !removed.get(&p.path).is_some_and(|at| *at >= p.opened_at_ms));
+        }
+        let view = View::new(Body::Html(page(&projects, Self::new_window(), listed - projects.len())));
+        Ok(match (removed, watch) {
+            (Err(e), _) => view.status(&format!("Showing removed projects too: {e}")),
+            (Ok(_), Err(e)) => view.status(&format!("Auto-refresh off: {e}")),
+            (Ok(_), Ok(())) => view,
         })
     }
 
@@ -297,6 +344,16 @@ impl Views for Main {
                 Some(("copy", path)) => host::copy_to_clipboard(path),
                 Some(("set-window", choice)) => {
                     host::storage::set(NEW_WINDOW_KEY, if choice == "this" { "false" } else { "true" })?;
+                    host::refresh_view(view);
+                    Ok(())
+                }
+                Some(("remove", path)) => {
+                    self.remove(path)?;
+                    host::refresh_view(view);
+                    Ok(())
+                }
+                Some(("restore", _)) => {
+                    host::storage::delete(REMOVED_KEY)?;
                     host::refresh_view(view);
                     Ok(())
                 }
@@ -421,6 +478,49 @@ mod tests {
         let (host, mut plugin) = setup(Some(r#"{"projects": []}"#));
         let err = plugin.render(VIEW, None, &host.invocation()).unwrap_err();
         assert!(matches!(err, Error::Failed(m) if m.contains("unexpected format")));
+    }
+
+    #[test]
+    fn a_removed_project_stays_hidden_until_it_is_opened_again_or_restored() {
+        let (host, mut plugin) = setup(Some(SAMPLE));
+        let ctx = host.invocation();
+        let older = r#"<span class="name">older</span>"#;
+        let restore = r#"data-op="restore""#;
+        let shows = |plugin: &mut Main| {
+            let page = html(plugin.render(VIEW, None, &ctx).unwrap());
+            (page.contains(older), page.contains(restore), page.matches(r#"<button class="more" title="More"#).count())
+        };
+        assert_eq!(shows(&mut plugin), (true, false, 3));
+
+        plugin.handle(VIEW, ViewEvent::Message("remove:/Users/me/p/older".into()), &ctx).unwrap();
+        plugin.handle(VIEW, ViewEvent::Message("remove:/p/not-listed".into()), &ctx).unwrap();
+        assert_eq!(shows(&mut plugin), (false, true, 2));
+
+        host.add_external_file(FILE, &SAMPLE.replace(r#""openedAtMs": 1.0"#, r#""openedAtMs": 9.0"#));
+        assert_eq!(shows(&mut plugin), (true, false, 3));
+
+        plugin.handle(VIEW, ViewEvent::Message("remove:/p/gone/".into()), &ctx).unwrap();
+        assert_eq!(shows(&mut plugin), (true, true, 2));
+        plugin.handle(VIEW, ViewEvent::Message("restore:".into()), &ctx).unwrap();
+        assert_eq!(shows(&mut plugin), (true, false, 3));
+
+        for path in ["/Users/me/p/older", "/p/a<b>", "/p/gone/"] {
+            plugin.handle(VIEW, ViewEvent::Message(format!("remove:{path}")), &ctx).unwrap();
+        }
+        let page = html(plugin.render(VIEW, None, &ctx).unwrap());
+        assert!(page.contains("Every recent project is removed from this list.") && page.contains(restore));
+    }
+
+    #[test]
+    fn an_unreadable_removed_list_is_reported_and_not_overwritten() {
+        let (host, mut plugin) = setup(Some(SAMPLE));
+        let ctx = host.invocation();
+        host::storage::set(REMOVED_KEY, "not json").unwrap();
+        let view = plugin.render(VIEW, None, &ctx).unwrap();
+        assert!(view.status.as_deref().unwrap().contains("Showing removed projects too"));
+        assert_eq!(html(view).matches(r#"<button class="more" title="More"#).count(), 3);
+        plugin.handle(VIEW, ViewEvent::Message("remove:/p/gone/".into()), &ctx).unwrap_err();
+        assert_eq!(host::storage::get(REMOVED_KEY).unwrap().as_deref(), Some("not json"));
     }
 
     #[test]

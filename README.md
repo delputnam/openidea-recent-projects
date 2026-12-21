@@ -7,7 +7,11 @@ recent projects in the sidebar, styled like the IDE's own Recent Projects popup.
 - Search box; arrow keys and Enter work.
 - Double-click opens a project. The options button (⋮) beside the search box
   chooses whether that uses a new window or the current one.
-- Each row has a ⋮ menu: **Open**, **Open in New Window**, **Copy Path**.
+- Each row has a ⋮ menu: **Open**, **Open in New Window**, **Copy Path**,
+  **Remove from List**.
+- **Remove from List** hides a project in this tool window only: OpenIDEA's own
+  Recent Projects popup still lists it. Opening the project again shows it
+  again, and **Show Removed Projects** in the options menu brings them all back.
 - Refreshes on its own when the recent-projects list changes.
 
 macOS only for now: it reads
@@ -33,7 +37,7 @@ every project, arrange it once and use
 | `fs.read` on `recent.json` | The plugin API has no call for recent projects, so the plugin reads the IDE's own file. |
 | `events` | Watches that file so the list refreshes. |
 | `clipboard` | Copy Path. |
-| `storage` | Remembers the double-click window choice. |
+| `storage` | Remembers the double-click window choice and removed projects. |
 
 ## Caveats
 
