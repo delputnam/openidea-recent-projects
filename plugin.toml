@@ -20,7 +20,7 @@ required = [
 "fs.read:~/Library/Application Support/ai.l0ng.openidea/recent.json" = "Reads OpenIDEA's own list of recent projects to show it in the tool window."
 events = "Watches the recent-projects file so the list refreshes when it changes."
 clipboard = "Copies a project's path when you choose Copy Path."
-storage = "Remembers whether projects open in a new window or the current one."
+storage = "Remembers the double-click window choice and the projects you removed from the list."
 
 [[contributes.views]]
 id = "projects"
