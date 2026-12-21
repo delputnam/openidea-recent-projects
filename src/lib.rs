@@ -49,6 +49,8 @@ body { display: flex; flex-direction: column; font-family: var(--openidea-font-u
 .menu div[data-op]:hover { background: var(--openidea-bg-selected); color: var(--openidea-fg-strong); }
 .menu .heading { padding: 4px 10px 2px; color: var(--openidea-fg-muted); font-size: 0.9em; white-space: nowrap; }
 .menu div[data-op].on::before { content: "\2713"; position: absolute; left: 9px; }
+.menu .ico { position: absolute; left: 7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; }
+.menu div[data-op].danger, .menu div[data-op].danger:hover { color: var(--openidea-danger); }
 .menu .sep { height: 1px; margin: 4px 6px; background: var(--openidea-border); }
 "#;
 
@@ -118,6 +120,10 @@ search.addEventListener('input', () => {
 "#;
 
 const BRANCH_ICON: &str = r#"<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="5.5" r="1.75"/><path d="M4.5 5.25v5.5M11.5 7.25c0 2.5-7 1.5-7 3.5"/></svg>"#;
+
+const FOLDER_ICON: &str = r#"<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3l1.75 2H13A1.5 1.5 0 0 1 14.5 6v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12z"/></svg>"#;
+const COPY_ICON: &str = r#"<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2.5" y="4.5" width="8" height="9" rx="1.5"/><path d="M5 7.5h3M5 10h3M5.5 2.5h6A1.5 1.5 0 0 1 13 4v7"/></svg>"#;
+const CLOSE_ICON: &str = r#"<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>"#;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -221,9 +227,10 @@ fn page(projects: &[Recent], new_window: bool, removed: usize) -> String {
             r#"<style>{style}</style><div id="top"><input id="search" type="search" placeholder="Search projects">"#,
             r#"<button id="options-button" class="more" title="Options">&#8942;</button></div>"#,
             r#"<div id="list" tabindex="0">{body}</div>"#,
-            r#"<div id="menu" class="menu" hidden><div data-op="open-here">Open</div>"#,
-            r#"<div data-op="open-new">Open in New Window</div><div class="sep"></div>"#,
-            r#"<div data-op="copy">Copy Path</div><div class="sep"></div><div data-op="remove">Remove from List</div></div>"#,
+            r#"<div id="menu" class="menu" hidden><div data-op="open-here">{folder}Open</div>"#,
+            r#"<div data-op="open-new">{folder}Open in New Window</div>"#,
+            r#"<div data-op="copy">{copy}Copy Path</div><div class="sep"></div>"#,
+            r#"<div class="danger" data-op="remove">{close}Remove from List</div></div>"#,
             r#"<div id="options" class="menu" hidden><div class="heading">Double-click opens in</div>"#,
             r#"<div class="{new}" data-op="set-window" data-arg="new">New Window</div>"#,
             r#"<div class="{this}" data-op="set-window" data-arg="this">This Window</div>"#,
@@ -234,6 +241,9 @@ fn page(projects: &[Recent], new_window: bool, removed: usize) -> String {
         new = on(new_window).trim_start(),
         this = on(!new_window).trim_start(),
         restore = restore,
+        folder = FOLDER_ICON,
+        copy = COPY_ICON,
+        close = CLOSE_ICON,
         script = SCRIPT,
     )
 }
