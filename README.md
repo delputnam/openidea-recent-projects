@@ -57,3 +57,7 @@ openidea-plugin pack     # → <id>-<version>.oiplugin
 ```
 
 Built against OpenIDEA 0.1.62.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
