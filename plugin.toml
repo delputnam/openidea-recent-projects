@@ -1,6 +1,6 @@
 id = "del.recent-projects"
 name = "Recent Projects"
-version = "0.1.0"
+version = "0.2.0"
 description = "A tool window listing OpenIDEA's recent projects; double-click one to open it."
 authors = ["Del Putnam"]
 categories = ["tools"]
