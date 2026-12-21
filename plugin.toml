@@ -1,0 +1,35 @@
+id = "del.recent-projects"
+name = "Recent Projects"
+version = "0.1.0"
+description = "A tool window listing OpenIDEA's recent projects; double-click one to open it."
+authors = ["Del Putnam"]
+categories = ["tools"]
+engines.openidea = "^1.19"
+wasm = "dist/plugin.wasm"
+activation = ["on-event:watched-files-changed"]
+
+[capabilities]
+required = [
+    "fs.read:~/Library/Application Support/ai.l0ng.openidea/recent.json",
+    "storage",
+    "events",
+    "clipboard",
+]
+
+[capabilities.reasons]
+"fs.read:~/Library/Application Support/ai.l0ng.openidea/recent.json" = "Reads OpenIDEA's own list of recent projects to show it in the tool window."
+events = "Watches the recent-projects file so the list refreshes when it changes."
+clipboard = "Copies a project's path when you choose Copy Path."
+storage = "Remembers whether projects open in a new window or the current one."
+
+[[contributes.views]]
+id = "projects"
+title = "Recent Projects"
+icon = "icons/recent.svg"
+location = "left"
+secondary = true
+
+[[contributes.commands]]
+id = "show"
+title = "Recent Projects: Show"
+category = "Recent Projects"
